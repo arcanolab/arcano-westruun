@@ -243,29 +243,7 @@ async function construir({ lang = "pt", resolucao = "16k" } = {}) {
   await garantirCenas({ lang, D });                                 // liga cada cena à página do diário que mostra a mesma imagem
 
   // ---- cena principal
-  const C = D.cena, mapa = resolucao === "8k" ? C.mapa8k : C.mapa, k = resolucao === "8k" ? 0.5 : 1;
-  const notes = D.locais.filter(l => diarios[l.id] && l.x != null).map(l => ({ entryId: diarios[l.id].id, x: Math.round(l.x * k), y: Math.round(l.y * k),
-    iconSize: Math.round(C.iconePin * k), global: true, texture: { src: l.icone, tint: l.secreto ? "#b48cff" : "#f0d27a" }, text: "", flags: F({ local: l.id, campanha: !!l.campanhaSo }) }));
-  // no v14 o x,y do Tile é o ponto de âncora da textura (padrão: o CENTRO). Os rótulos são medidos pelo canto, então a âncora vai para 0,0
-  // (sem isso o título e os nomes sobem e vão para a esquerda meia largura, e o título sai cortado pela borda de cima do mapa)
-  const tiles = D.rotulos.map((r, i) => ({ x: Math.round(r.x * k), y: Math.round(r.y * k), width: Math.round(r.w * k), height: Math.round(r.h * k), texture: { src: r.src, anchorX: 0, anchorY: 0 },
-    hidden: !r.visivel, sort: 1000 + i, elevation: 0, locked: true, flags: F({ rotulo: r.tipo, id: r.id }) }));
-  const lights = C.luzes.map(z => dadosLuz(z, k));
-  const regions = C.alas.map(a => ({ name: a.nome, color: a.cor, visibility: 0, shapes: [{ type: "polygon", points: a.pontos.map(v => Math.round(v * k)) }], flags: F({ ala: a.id }) }));
-  const sounds = (C.sons ?? []).map(s => ({ x: Math.round(s.x * k), y: Math.round(s.y * k), radius: s.raio, path: s.src, volume: s.vol ?? 0.5, walls: false, easing: true,
-    darkness: s.noite === true ? { min: 0.5, max: 1 } : (s.noite === false ? { min: 0, max: 0.5 } : { min: 0, max: 1 }), flags: F({ som: s.id }) }));
-  const cena = await Scene.create({
-    name: C.nome, folder: fS.id, navigation: true, navName: C.nome, width: Math.round(C.largura * k), height: Math.round(C.altura * k), padding: 0,
-    levels: [{ name: C.nome, background: { src: mapa, color: "#1b1712" }, elevation: { bottom: 0, top: 20 } }],
-    grid: { type: CONST.GRID_TYPES.GRIDLESS, size: Math.round(60 * k), distance: 10, units: "m", alpha: 0 },
-    tokenVision: false, fog: { mode: CONST.FOG_EXPLORATION_MODES.DISABLED },
-    environment: { darknessLevel: 0, globalLight: { enabled: true, darkness: { min: 0, max: 0.6 } } },
-    notes, tiles, lights, regions, sounds, journal: game.journal.find(j => j.getFlag(MOD, "geral") === "cidade")?.id ?? null,
-    flags: F({ mapa: true, lang, rotulosOk: true, trovao: C.trovao ?? null, trovoes: C.trovoes ?? [], geracao: D.geracao ?? null, raio: { x: Math.round(C.torre.x * k), y: Math.round(C.torre.y * k), escala: k } })
-  });
-  await criarComportamentosAlas(cena, C.alas);
-  await garantirClima(cena, C, k);
-  await garantirNuvens(cena);
+  const C = D.cena, cena = await criarCenaPrincipal(D, lang, resolucao, diarios, fS.id), tiles = D.rotulos, lights = C.luzes;
 
   // ---- playlists (por momento de uso)
   let primeira = null;
@@ -289,6 +267,35 @@ async function construir({ lang = "pt", resolucao = "16k" } = {}) {
   }
   await cena.view();
   ui.notifications.info(L("Pronto", { locais: D.locais.length, npcs: D.npcs.length, nomes: tiles.length, luzes: lights.length, playlists: D.playlists.length }));
+  return cena;
+}
+
+/* A cena da cidade (mapa, alfinetes dos locais, nomes, luzes, alas, sons, clima). Usada ao montar do zero e pelo reparo, quando a cena foi apagada. */
+async function criarCenaPrincipal(D, lang, resolucao, diarios, pastaId) {
+  const C = D.cena, mapa = resolucao === "8k" ? C.mapa8k : C.mapa, k = resolucao === "8k" ? 0.5 : 1;
+  const notes = D.locais.filter(l => diarios[l.id] && l.x != null).map(l => ({ entryId: diarios[l.id].id, x: Math.round(l.x * k), y: Math.round(l.y * k),
+    iconSize: Math.round(C.iconePin * k), global: true, texture: { src: l.icone, tint: l.secreto ? "#b48cff" : "#f0d27a" }, text: "", flags: F({ local: l.id, campanha: !!l.campanhaSo }) }));
+  // no v14 o x,y do Tile é o ponto de âncora da textura (padrão: o CENTRO). Os rótulos são medidos pelo canto, então a âncora vai para 0,0
+  // (sem isso o título e os nomes sobem e vão para a esquerda meia largura, e o título sai cortado pela borda de cima do mapa)
+  const tiles = D.rotulos.map((r, i) => ({ x: Math.round(r.x * k), y: Math.round(r.y * k), width: Math.round(r.w * k), height: Math.round(r.h * k), texture: { src: r.src, anchorX: 0, anchorY: 0 },
+    hidden: !r.visivel, sort: 1000 + i, elevation: 0, locked: true, flags: F({ rotulo: r.tipo, id: r.id }) }));
+  const lights = C.luzes.map(z => dadosLuz(z, k));
+  const regions = C.alas.map(a => ({ name: a.nome, color: a.cor, visibility: 0, shapes: [{ type: "polygon", points: a.pontos.map(v => Math.round(v * k)) }], flags: F({ ala: a.id }) }));
+  const sounds = (C.sons ?? []).map(s => ({ x: Math.round(s.x * k), y: Math.round(s.y * k), radius: s.raio, path: s.src, volume: s.vol ?? 0.5, walls: false, easing: true,
+    darkness: s.noite === true ? { min: 0.5, max: 1 } : (s.noite === false ? { min: 0, max: 0.5 } : { min: 0, max: 1 }), flags: F({ som: s.id }) }));
+  const cena = await Scene.create({
+    name: C.nome, folder: pastaId, navigation: true, navName: C.nome, width: Math.round(C.largura * k), height: Math.round(C.altura * k), padding: 0,
+    levels: [{ name: C.nome, background: { src: mapa, color: "#1b1712" }, elevation: { bottom: 0, top: 20 } }],
+    grid: { type: CONST.GRID_TYPES.GRIDLESS, size: Math.round(60 * k), distance: 10, units: "m", alpha: 0 },
+    tokenVision: false, fog: { mode: CONST.FOG_EXPLORATION_MODES.DISABLED },
+    environment: { darknessLevel: 0, globalLight: { enabled: true, darkness: { min: 0, max: 0.6 } } },
+    notes, tiles, lights, regions, sounds, journal: game.journal.find(j => j.getFlag(MOD, "geral") === "cidade")?.id ?? null,
+    flags: F({ mapa: true, lang, rotulosOk: true, trovao: C.trovao ?? null, trovoes: C.trovoes ?? [], geracao: D.geracao ?? null, raio: { x: Math.round(C.torre.x * k), y: Math.round(C.torre.y * k), escala: k } })
+  });
+  await criarComportamentosAlas(cena, C.alas);
+  await garantirClima(cena, C, k);
+  await garantirNuvens(cena);
+
   return cena;
 }
 
@@ -378,10 +385,17 @@ async function sincronizarPaginas(j, pages, tudo = false) {
 }
 async function atualizar({ lang = null, tudo = false } = {}) {
   if (!game.user.isGM) return ui.notifications.warn(L("SoMestre"));
-  const cena = game.scenes.find(s => s.getFlag(MOD, "mapa")) ?? (tudo ? await adotarCena() : null);
+  let cena = game.scenes.find(s => s.getFlag(MOD, "mapa")) ?? (tudo ? await adotarCena() : null), recriada = false;
+  if (!cena && tudo && temWestruun()) {                             // a cena da cidade foi apagada: monta só ela de novo, ligada aos diários que já existem
+    lang ??= idiomaDoMundo(); const D0 = await lerDados(lang); await adotarDiarios(D0, lang);
+    const diarios = Object.fromEntries(game.journal.filter(j => j.getFlag(MOD, "local")).map(j => [j.getFlag(MOD, "local"), j]));
+    const fS = game.folders.find(f => f.type === "Scene" && f.getFlag(MOD, "raiz"));
+    cena = await criarCenaPrincipal(D0, lang, "16k", diarios, fS?.id ?? null); recriada = true;
+    const pl = game.playlists.find(x => x.name === D0.playlists[0]?.nome); if (pl) await cena.update({ playlist: pl.id });
+  }
   if (!cena) return ui.notifications.warn(L("Vazio"));
   lang ??= cena.getFlag(MOD, "lang") ?? "pt";
-  const D = await lerDados(lang), T = D.textos, pt = lang === "pt", C = D.cena, R = { geracao: D.geracao, lang };
+  const D = await lerDados(lang), T = D.textos, pt = lang === "pt", C = D.cena, R = { geracao: D.geracao, lang, cenaRecriada: recriada };
   if (tudo) R.adotadosDiarios = await adotarDiarios(D, lang);
   const k = cena.width / C.largura < 0.75 ? 0.5 : 1, mapa = k === 0.5 ? C.mapa8k : C.mapa;
   // ---- 1. fundo da cena
@@ -509,6 +523,7 @@ async function reparar({ perguntar = true } = {}) {
     R.organizados = await organizarDiarios({ avisar: false });
     ui.notifications.info(L("ReparoFeito", { cenas: R.cenas.criadas, tokens: R.tokens }));
     await relatorioReparo(R);
+    if (R.cenaRecriada) { try { await game.scenes.find(s => s.getFlag(MOD, "mapa"))?.view(); } catch (e) { console.warn(e); } }
     return R;
   } finally { _ocupado = false; Painel._inst?.render(); }
 }
@@ -659,6 +674,13 @@ async function artePropria(a) {
 function temWestruun() {
   return game.scenes.some(s => s.getFlag(MOD, "mapa")) || game.actors.some(a => a.getFlag(MOD, "npc")) || game.journal.some(j => j.getFlag(MOD, "local")) || !!cenaAntiga();
 }
+/* Idioma em que a cidade foi montada neste mundo, quando não há cena para dizer: olha uma cena de local e os nomes dos diários. */
+function idiomaDoMundo() {
+  const l = game.scenes.find(s => s.getFlag(MOD, "lang"))?.getFlag(MOD, "lang"); if (l) return l;
+  if (game.journal.some(j => j.getFlag(MOD, "local") && /Tavern|Reserve|Tower|Temple|Shrine|Ward\b/i.test(j.name))) return "en";
+  if (game.journal.some(j => j.getFlag(MOD, "local") && /Taverna|Reserva|Torre|Templo|Santuário/i.test(j.name))) return "pt";
+  return game.i18n.lang.startsWith("pt") ? "pt" : "en";
+}
 function cenaAntiga() {           // cena de Westruun de importação antiga: sem a marca, mas com o mapa do módulo no fundo
   const doModulo = s => [s.background?.src, ...(s.levels?.contents ?? []).map(l => l.background?.src)].some(x => String(x ?? "").startsWith(`${ROOT}/assets/mapa/`));
   return game.scenes.find(s => !s.getFlag(MOD, "interna") && doModulo(s)) ?? null;
@@ -730,6 +752,7 @@ async function relatorioReparo(R) {
       `Diários adotados pelo nome: <b>${R.adotadosDiarios ?? 0}</b>`, `Cenas de locais criadas: <b>${R.cenas?.criadas ?? 0}</b>`, `Tokens em cena corrigidos: <b>${R.tokens ?? 0}</b>`, `Imagens e sons com caminho curado: <b>${c.trocados}</b>`]
     : [`NPCs updated: <b>${R.npcs ?? 0}</b> (${R.npcsNovos ?? 0} created, ${R.adotados ?? 0} adopted from an old import)`, `Locations: <b>${R.locais ?? 0}</b> (${R.paginas ?? 0} pages)`,
       `Journals adopted by name: <b>${R.adotadosDiarios ?? 0}</b>`, `Location scenes created: <b>${R.cenas?.criadas ?? 0}</b>`, `Placed tokens fixed: <b>${R.tokens ?? 0}</b>`, `Images and sounds with healed paths: <b>${c.trocados}</b>`];
+  if (R.cenaRecriada) linhas.unshift(pt ? "<b>A cena da cidade não existia e foi criada de novo</b> (mapa, alfinetes, nomes, luzes, alas e sons)" : "<b>The city scene was missing and was created again</b> (map, pins, labels, lights, wards and sounds)");
   let html = `<h3>Westruun ${game.modules.get(MOD).version} — ${pt ? "reparo" : "repair"}</h3><ul>${linhas.map(l => `<li>${l}</li>`).join("")}</ul>`;
   if (c.semSubstituto.length) html += `<p><b>${pt ? "Arquivos do módulo que não existem mais e não têm substituto" : "Module files that no longer exist and have no replacement"} (${c.semSubstituto.length}):</b></p><ul>${li(c.semSubstituto)}</ul>`;
   if (c.faltaCamp) html += `<p><b>${pt ? `${c.faltaCamp} imagens são da campanha particular. Instale o módulo <code>arcano-westruun-campanha</code> no servidor e rode o reparo de novo.` : `${c.faltaCamp} images belong to the private campaign pack. Install the <code>arcano-westruun-campanha</code> module on the server and run the repair again.`}</b></p>`;

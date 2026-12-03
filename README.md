@@ -57,6 +57,7 @@ I run a campaign set in Tal'Dorei, and my players were about to spend a lot of s
 For a world that imported an older version, or lost images after an update:
 
 - NPCs and journals from an old import are recognized by name and brought to the current version: portraits, tokens, location images and pages.
+- If the city scene was deleted by accident, it is created again (map, pins, labels, lights, wards and sounds), linked to the journals you already have.
 - Image and sound paths that no longer exist are replaced by the current file.
 - A report in the chat, for the GM only, lists what was done and anything that is still missing.
 
@@ -77,7 +78,7 @@ Foundry also installs **Arcano Lab Hub**, which adds the Arcano Lab button where
 3. Open the scene **Westruun**.
 4. Open the GM panel from the **Arcano Lab** button on the scene controls and choose what the players see.
 
-Already have Westruun in your world? Click **Import** again (or **Update and repair** in the panel) and confirm: nothing is recreated.
+Already have Westruun in your world? Click **Import** again (or **Update and repair** in the panel) and confirm: nothing is duplicated. Deleted the city map by accident? Do the same and the scene comes back.
 
 ## Requirements
 
